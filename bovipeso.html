@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>BoviPeso — Estimativa de Peso por Vídeo</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600&display=swap');
+    :root {
+      --soil:#2C1A0E; --earth:#5C3D1E; --hide:#C4955A; --straw:#E8D5A3;
+      --sky:#D6EAF0; --grass:#4A7C59; --grass2:#6AAF7A; --alert:#E07B39;
+      --white:#FAF8F4; --card:#FFFDF8; --red:#c0392b; --blue:#2980b9;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{background:var(--soil);color:var(--white);font-family:'Inter',sans-serif;min-height:100vh;display:flex;flex-direction:column;}
+
+    /* HEADER */
+    header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;
+      background:rgba(0,0,0,0.4);border-bottom:1px solid rgba(196,149,90,0.2);
+      position:sticky;top:0;z-index:100;backdrop-filter:blur(8px);}
+    .logo{display:flex;align-items:center;gap:9px;}
+    .logo-icon{width:36px;height:36px;background:var(--hide);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;}
+    .logo-text{font-family:'Syne',sans-serif;font-weight:800;font-size:1.15rem;letter-spacing:-0.5px;}
+    .logo-text span{color:var(--hide);}
+    .hdr-pills{display:flex;gap:8px;}
+    .pill{background:rgba(196,149,90,0.12);border:1px solid rgba(196,149,90,0.28);border-radius:20px;
+      padding:4px 11px;font-size:0.72rem;color:var(--straw);display:flex;align-items:center;gap:5px;}
+    .pill strong{color:var(--hide);font-size:0.88rem;}
+
+    /* TABS */
+    .tabs{display:flex;border-bottom:1px solid rgba(255,255,255,0.07);}
+    .tab{padding:10px 18px;font-size:0.8rem;font-weight:600;cursor:pointer;
+      color:rgba(232,213,163,0.45);border-bottom:2px solid transparent;transition:all .2s;}
+    .tab.active{color:var(--hide);border-bottom-color:var(--hide);}
+    .tab-panel{display:none;}
+    .tab-panel.active{display:flex;flex-direction:column;flex:1;}
+
+    /* VIDEO */
+    .video-zone{position:relative;width:100%;background:#080808;aspect-ratio:16/9;
+      max-height:52vh;overflow:hidden;display:flex;align-items:center;justify-content:center;}
+    #videoElement{width:100%;height:100%;object-fit:cover;display:none;}
+    #canvasOverlay{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;cursor:crosshair;}
+    #canvasOverlay.interactive{pointer-events:auto;}
+
+    /* FLOATING TAG EDITOR */
+    #tagPopup{
+      display:none;position:absolute;z-index:50;
+      background:#1C120A;border:1.5px solid var(--hide);
+      border-radius:11px;padding:12px 14px;
+      box-shadow:0 8px 32px rgba(0,0,0,.65);
+      min-width:210px;
+    }
+    #tagPopup.show{display:block;}
+    #tagPopup .tp-title{font-size:.7rem;text-transform:uppercase;letter-spacing:1px;
+      color:rgba(196,149,90,.65);margin-bottom:8px;font-weight:600;}
+    #tagPopup .tp-animal{font-size:.82rem;color:var(--straw);margin-bottom:10px;font-weight:600;}
+    #tagPopup .tp-row{display:flex;gap:7px;align-items:center;}
+    #tagPopup input{flex:1;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.18);
+      border-radius:7px;color:var(--white);font-family:'Inter',sans-serif;
+      font-size:.85rem;padding:7px 10px;}
+    #tagPopup input:focus{outline:none;border-color:var(--hide);}
+    #tagPopup .tp-save{background:var(--grass);color:#fff;border:none;border-radius:7px;
+      padding:7px 13px;font-size:.8rem;font-weight:700;cursor:pointer;white-space:nowrap;}
+    #tagPopup .tp-save:hover{background:var(--grass2);}
+    #tagPopup .tp-cancel{background:none;border:none;color:rgba(232,213,163,.4);
+      font-size:1rem;cursor:pointer;padding:4px 6px;line-height:1;}
+    #tagPopup .tp-cancel:hover{color:var(--alert);}
+    #tagPopup .tp-hint{font-size:.67rem;color:rgba(232,213,163,.35);margin-top:7px;line-height:1.4;}
+
+    /* PLACEHOLDER */
+    .placeholder{display:flex;flex-direction:column;align-items:center;gap:14px;padding:36px 20px;text-align:center;}
+    .ph-icon{width:72px;height:72px;border-radius:50%;background:rgba(196,149,90,0.1);
+      border:2px dashed var(--hide);display:flex;align-items:center;justify-content:center;
+      font-size:1.8rem;animation:pulse 2.5s ease-in-out infinite;}
+    @keyframes pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.55;transform:scale(.94);}}
+    .placeholder h2{font-family:'Syne',sans-serif;font-size:1.1rem;color:var(--straw);}
+    .placeholder p{font-size:.8rem;color:rgba(232,213,163,.5);max-width:250px;line-height:1.5;}
+    .btn-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;}
+
+    /* BUTTONS */
+    .btn{padding:9px 18px;border-radius:8px;font-family:'Inter',sans-serif;font-weight:600;
+      font-size:.82rem;border:none;cursor:pointer;transition:all .18s;display:flex;align-items:center;gap:6px;}
+    .btn-primary{background:var(--grass);color:#fff;}
+    .btn-primary:hover{background:var(--grass2);transform:translateY(-1px);}
+    .btn-secondary{background:rgba(196,149,90,.15);color:var(--straw);border:1px solid rgba(196,149,90,.3);}
+    .btn-secondary:hover{background:rgba(196,149,90,.25);}
+    .btn-danger{background:rgba(224,123,57,.18);color:var(--alert);border:1px solid rgba(224,123,57,.3);}
+    .btn-danger:hover{background:rgba(224,123,57,.3);}
+    .btn-blue{background:rgba(41,128,185,.2);color:#7ec8e3;border:1px solid rgba(41,128,185,.35);}
+    .btn-blue:hover{background:rgba(41,128,185,.32);}
+    .btn-sm{padding:6px 12px;font-size:.75rem;}
+    #fileInput{display:none;}
+
+    /* STATUS */
+    .status-bar{display:flex;align-items:center;justify-content:space-between;
+      padding:7px 14px;background:rgba(0,0,0,.45);border-bottom:1px solid rgba(255,255,255,.05);font-size:.72rem;}
+    .si{display:flex;align-items:center;gap:6px;}
+    .dot{width:7px;height:7px;border-radius:50%;background:#555;}
+    .dot.active{background:var(--grass2);}
+    .dot.processing{background:var(--hide);animation:blink 1s infinite;}
+    @keyframes blink{0%,100%{opacity:1;}50%{opacity:.25;}}
+
+    /* CONTROLS */
+    .ctrl-bar{display:flex;gap:8px;padding:12px 14px;background:rgba(0,0,0,.25);
+      border-bottom:1px solid rgba(255,255,255,.05);flex-wrap:wrap;align-items:center;}
+    select{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
+      border-radius:7px;color:var(--straw);font-size:.78rem;padding:6px 10px;font-family:'Inter',sans-serif;}
+    select option{background:#2C1A0E;}
+    label.sel-lbl{font-size:.73rem;color:rgba(232,213,163,.6);}
+
+    /* AI THINKING */
+    .ai-thinking{display:none;align-items:center;gap:9px;padding:11px 14px;
+      background:rgba(74,124,89,.1);border:1px solid rgba(74,124,89,.22);
+      border-radius:10px;font-size:.78rem;color:var(--grass2);margin:0 14px;}
+    .ai-thinking.v{display:flex;}
+    .spinner{width:15px;height:15px;border:2px solid rgba(106,175,122,.3);
+      border-top-color:var(--grass2);border-radius:50%;animation:spin .8s linear infinite;flex-shrink:0;}
+    @keyframes spin{to{transform:rotate(360deg);}}
+
+    /* RESULTS */
+    .results{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;}
+    .sec-title{font-family:'Syne',sans-serif;font-size:.68rem;text-transform:uppercase;
+      letter-spacing:1.4px;color:rgba(196,149,90,.6);margin-bottom:5px;}
+
+    /* SUMMARY CARDS */
+    .sum-row{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;}
+    .sum-card{background:var(--card);border-radius:10px;padding:11px 13px;color:var(--soil);
+      border-left:3px solid var(--hide);}
+    .sum-card.hl{border-left-color:var(--grass);}
+    .sum-card .lbl{font-size:.65rem;color:#7a6a55;text-transform:uppercase;letter-spacing:.7px;
+      font-weight:600;margin-bottom:3px;}
+    .sum-card .val{font-family:'Syne',sans-serif;font-size:1.35rem;font-weight:800;
+      color:var(--soil);line-height:1;}
+    .sum-card.hl .val{color:var(--grass);}
+    .sum-card .unit{font-size:.62rem;color:#9a8a70;font-weight:500;margin-top:2px;}
+
+    /* ANIMAL CARDS */
+    .animal-list{display:flex;flex-direction:column;gap:7px;}
+    .ac{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);
+      border-radius:10px;padding:9px 13px;display:flex;align-items:center;gap:11px;
+      animation:slideIn .25s ease;}
+    @keyframes slideIn{from{opacity:0;transform:translateX(-8px);}to{opacity:1;transform:translateX(0);}}
+    .ac-badge{width:30px;height:30px;border-radius:7px;display:flex;align-items:center;
+      justify-content:center;font-weight:700;font-size:.72rem;flex-shrink:0;}
+    .ac-info{flex:1;}
+    .ac-id{font-weight:600;font-size:.84rem;color:var(--straw);}
+    .ac-tag{font-size:.7rem;color:var(--hide);font-weight:700;margin-top:1px;}
+    .ac-meta{font-size:.69rem;color:rgba(232,213,163,.45);margin-top:2px;}
+    .ac-wt{text-align:right;}
+    .ac-wt .kg{font-family:'Syne',sans-serif;font-size:1rem;font-weight:700;color:var(--hide);}
+    .ac-wt .conf{font-size:.62rem;color:rgba(232,213,163,.38);}
+    .conf-bar{width:48px;height:3px;background:rgba(255,255,255,.09);border-radius:2px;margin-top:3px;overflow:hidden;}
+    .conf-fill{height:100%;border-radius:2px;}
+
+    .empty{text-align:center;padding:28px 16px;color:rgba(232,213,163,.32);font-size:.8rem;line-height:1.6;}
+
+    /* GMD TAB */
+    .gmd-panel{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:14px;}
+    .gmd-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+    .gmd-table-wrap{overflow-x:auto;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);}
+    table{width:100%;border-collapse:collapse;font-size:.78rem;}
+    thead tr{background:rgba(196,149,90,.12);}
+    th{padding:9px 12px;text-align:left;font-size:.68rem;text-transform:uppercase;
+      letter-spacing:.9px;color:var(--hide);font-weight:600;}
+    td{padding:8px 12px;border-top:1px solid rgba(255,255,255,.05);color:var(--straw);vertical-align:middle;}
+    tr:hover td{background:rgba(255,255,255,.03);}
+    .badge-gmd{display:inline-block;padding:2px 8px;border-radius:5px;font-size:.7rem;font-weight:700;}
+    .gmd-pos{background:rgba(74,124,89,.2);color:var(--grass2);}
+    .gmd-neg{background:rgba(224,123,57,.18);color:var(--alert);}
+    .gmd-neu{background:rgba(196,149,90,.15);color:var(--hide);}
+    .tag-chip{background:rgba(41,128,185,.18);color:#7ec8e3;border:1px solid rgba(41,128,185,.3);
+      border-radius:5px;padding:1px 7px;font-size:.7rem;font-weight:700;}
+    .no-tag{color:rgba(232,213,163,.3);font-style:italic;font-size:.7rem;}
+    .del-btn{background:none;border:none;color:rgba(224,123,57,.5);cursor:pointer;font-size:.9rem;padding:2px 5px;}
+    .del-btn:hover{color:var(--alert);}
+
+    /* GMD summary row */
+    .gmd-sum{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;}
+
+    /* MODAL */
+    .modal-ov{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);
+      z-index:200;align-items:center;justify-content:center;padding:16px;}
+    .modal-ov.open{display:flex;}
+    .modal{background:#1C120A;border:1px solid rgba(196,149,90,.22);border-radius:14px;
+      padding:22px;max-width:340px;width:100%;}
+    .modal h3{font-family:'Syne',sans-serif;color:var(--straw);margin-bottom:13px;font-size:1rem;}
+    .modal p{font-size:.8rem;color:rgba(232,213,163,.6);line-height:1.6;margin-bottom:16px;}
+    .modal-btns{display:flex;gap:9px;justify-content:flex-end;}
+    input[type=text],input[type=number]{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);
+      border-radius:7px;color:var(--white);font-family:'Inter',sans-serif;font-size:.82rem;
+      padding:8px 11px;width:100%;}
+    input[type=text]::placeholder,input[type=number]::placeholder{color:rgba(232,213,163,.35);}
+    .form-row{display:flex;flex-direction:column;gap:4px;margin-bottom:11px;}
+    .form-row label{font-size:.72rem;color:rgba(232,213,163,.6);}
+
+    /* TOAST */
+    .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);
+      background:#1C120A;border:1px solid var(--hide);border-radius:10px;
+      padding:10px 20px;font-size:.82rem;color:var(--straw);z-index:999;
+      animation:toastIn .3s ease;white-space:nowrap;}
+    @keyframes toastIn{from{opacity:0;transform:translateX(-50%) translateY(10px);}to{opacity:1;transform:translateX(-50%) translateY(0);}}
+
+    ::-webkit-scrollbar{width:4px;}
+    ::-webkit-scrollbar-track{background:transparent;}
+    ::-webkit-scrollbar-thumb{background:rgba(196,149,90,.28);border-radius:2px;}
+    footer{padding:9px 14px;font-size:.66rem;color:rgba(232,213,163,.27);text-align:center;border-top:1px solid rgba(255,255,255,.04);}
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🐄</div>
+    <div class="logo-text">Bovi<span>Peso</span></div>
+  </div>
+  <div class="hdr-pills">
+    <div class="pill">Animais <strong id="hdrCount">0</strong></div>
+    <div class="pill">Total <strong id="hdrTotal">0 kg</strong></div>
+    <div class="pill" style="cursor:pointer" onclick="openModal('modalApiKey')" title="Configurar chave de API">⚙️</div>
+  </div>
+</header>
+
+<!-- TABS -->
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('camera')">📷 Câmera / Vídeo</div>
+  <div class="tab" onclick="switchTab('gmd')">📈 Histórico &amp; GMD</div>
+</div>
+
+<!-- ═══════════════════ TAB: CAMERA ═══════════════════ -->
+<div class="tab-panel active" id="tab-camera">
+
+  <!-- VIDEO ZONE -->
+  <div class="video-zone" id="videoZone">
+    <video id="videoElement" playsinline muted></video>
+    <canvas id="canvasOverlay"></canvas>
+
+    <!-- FLOATING TAG EDITOR — appears on top of the clicked animal box -->
+    <div id="tagPopup">
+      <div class="tp-title">✏️ Editar numeração</div>
+      <div class="tp-animal" id="tpAnimalLabel">Animal #1</div>
+      <div class="tp-row">
+        <input type="text" id="tpInput" placeholder="Ex: 142 ou A-07" maxlength="20"
+               onkeydown="if(event.key==='Enter')saveTagPopup()"/>
+        <button class="tp-save" onclick="saveTagPopup()">OK</button>
+        <button class="tp-cancel" onclick="closeTagPopup()">✕</button>
+      </div>
+      <div class="tp-hint">Toque OK ou pressione Enter para salvar.<br>Deixe em branco para remover a tag.</div>
+    </div>
+
+    <div class="placeholder" id="uploadPlaceholder">
+      <div class="ph-icon">🎥</div>
+      <h2>Analise seu lote</h2>
+      <p>Câmera ao vivo ou vídeo gravado para identificar animais e estimar pesos</p>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="startCamera()">📷 Câmera</button>
+        <label class="btn btn-secondary" for="fileInput" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+          📁 Vídeo
+        </label>
+      </div>
+    </div>
+  </div><!-- /video-zone -->
+
+  <!-- fileInput FORA da video-zone para evitar bloqueio do Safari -->
+  <input type="file" id="fileInput"
+         accept="video/mp4,video/quicktime,video/x-m4v,video/*"
+         style="position:fixed;top:-200px;left:-200px;width:1px;height:1px;opacity:0;"
+         onchange="loadVideo(event)"/>
+
+  <!-- STATUS -->
+  <div class="status-bar">
+    <div class="si"><div class="dot" id="statusDot"></div><span id="statusText">Aguardando vídeo...</span></div>
+    <span id="fpsLbl" style="color:rgba(232,213,163,.38);font-size:.68rem;"></span>
+  </div>
+
+  <!-- CONTROLS -->
+  <div class="ctrl-bar" id="ctrlBar" style="display:none">
+    <button class="btn btn-primary btn-sm" onclick="analyzeFrame()">🔍 Analisar</button>
+    <button class="btn btn-secondary btn-sm" id="btnAuto" onclick="toggleAuto()">▶ Auto</button>
+    <button class="btn btn-danger btn-sm" onclick="clearSession()">🗑 Limpar</button>
+    <label class="sel-lbl">Raça:</label>
+    <select id="breedSel" onchange="selectedBreed=this.value">
+      <option value="nelore">Nelore</option>
+      <option value="angus">Angus</option>
+      <option value="brahman">Brahman</option>
+      <option value="guzera">Guzerá</option>
+      <option value="simmental">Simental</option>
+      <option value="mixed">Misto</option>
+    </select>
+    <button class="btn btn-blue btn-sm" style="margin-left:auto" onclick="exportPDF()">📄 Exportar PDF</button>
+  </div>
+
+  <!-- AI THINKING -->
+  <div class="ai-thinking" id="aiThink"><div class="spinner"></div><span id="aiTxt">Analisando...</span></div>
+
+  <!-- RESULTS -->
+  <div class="results" id="resultsArea">
+
+    <div id="sumSection" style="display:none">
+      <div class="sec-title">Resumo da sessão</div>
+      <div class="sum-row">
+        <div class="sum-card"><div class="lbl">Animais</div><div class="val" id="sCount">0</div><div class="unit">identificados</div></div>
+        <div class="sum-card hl"><div class="lbl">Peso total</div><div class="val" id="sTotal">0</div><div class="unit">kg no lote</div></div>
+        <div class="sum-card"><div class="lbl">Média</div><div class="val" id="sAvg">0</div><div class="unit">kg/animal</div></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-title" id="listTitle" style="display:none">Animais detectados</div>
+      <div class="animal-list" id="animalList">
+        <div class="empty">Nenhum animal detectado ainda.<br>Carregue um vídeo ou ative a câmera.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══════════════════ TAB: GMD ═══════════════════ -->
+<div class="tab-panel" id="tab-gmd">
+  <div class="gmd-panel">
+
+    <div class="gmd-header">
+      <div>
+        <div class="sec-title">Histórico de pesagens</div>
+        <div style="font-size:.75rem;color:rgba(232,213,163,.5)">Ganho Médio Diário por animal</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-secondary btn-sm" onclick="openAddManual()">+ Pesagem manual</button>
+        <button class="btn btn-blue btn-sm" onclick="exportPDF()">📄 Exportar PDF</button>
+        <button class="btn btn-danger btn-sm" onclick="clearDB()">🗑 Zerar histórico</button>
+      </div>
+    </div>
+
+    <!-- GMD summary -->
+    <div id="gmdSumSection" style="display:none">
+      <div class="sec-title">Destaques GMD</div>
+      <div class="gmd-sum">
+        <div class="sum-card hl"><div class="lbl">Melhor GMD</div><div class="val" id="bestGmd">—</div><div class="unit">kg/dia</div></div>
+        <div class="sum-card"><div class="lbl">GMD médio do lote</div><div class="val" id="avgGmd">—</div><div class="unit">kg/dia</div></div>
+      </div>
+    </div>
+
+    <div class="gmd-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tag</th>
+            <th>Animal</th>
+            <th>Data</th>
+            <th>Peso (kg)</th>
+            <th>GMD</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="gmdTableBody">
+          <tr><td colspan="6" style="text-align:center;color:rgba(232,213,163,.3);padding:24px;font-size:.8rem;">
+            Nenhuma pesagem registrada.<br>Analise um vídeo ou adicione manualmente.
+          </td></tr>
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+</div>
+
+<footer>BoviPeso • Estimativas por IA — consulte veterinário para pesagens oficiais</footer>
+
+<!-- MODAL: API KEY SETUP -->
+<div class="modal-ov" id="modalApiKey">
+  <div class="modal">
+    <h3>🔑 Configurar chave de API</h3>
+    <p>Para analisar os animais, o app precisa da sua chave da Anthropic.<br>
+    Acesse <strong>console.anthropic.com</strong> → API Keys → Create Key.</p>
+    <div class="form-row">
+      <label>Cole sua chave aqui (começa com sk-ant-...)</label>
+      <input type="password" id="apiKeyInput" placeholder="sk-ant-api03-..." autocomplete="off"/>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;">
+      <input type="checkbox" id="showKey" onchange="document.getElementById('apiKeyInput').type=this.checked?'text':'password'" style="width:auto"/>
+      <label style="font-size:.75rem;color:rgba(232,213,163,.5)">Mostrar chave</label>
+    </div>
+    <div class="box box-yellow" style="font-size:.75rem;margin-bottom:14px;">
+      🔒 A chave fica salva <strong>somente neste dispositivo</strong>. Nunca é enviada para outros servidores.
+    </div>
+    <div class="modal-btns">
+      <button class="btn btn-primary btn-sm" onclick="saveApiKey()">Salvar e continuar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Add manual -->
+<div class="modal-ov" id="modalManual">
+  <div class="modal">
+    <h3>➕ Pesagem manual</h3>
+    <div class="form-row"><label>Número/tag do animal</label><input type="text" id="manTag" placeholder="Ex: 142 ou sem tag"/></div>
+    <div class="form-row"><label>Peso (kg)</label><input type="number" id="manWeight" placeholder="420" min="1" max="2000"/></div>
+    <div class="form-row"><label>Data da pesagem</label><input type="date" id="manDate"/></div>
+    <div class="form-row"><label>Raça</label>
+      <select id="manBreed" style="width:100%">
+        <option value="nelore">Nelore</option><option value="angus">Angus</option>
+        <option value="brahman">Brahman</option><option value="guzera">Guzerá</option>
+        <option value="simmental">Simental</option><option value="mixed">Misto</option>
+      </select>
+    </div>
+    <div class="form-row"><label>Observação (opcional)</label><input type="text" id="manObs" placeholder="Ex: pós-desmame"/></div>
+    <div class="modal-btns">
+      <button class="btn btn-secondary btn-sm" onclick="closeModal('modalManual')">Cancelar</button>
+      <button class="btn btn-primary btn-sm" onclick="saveManual()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Welcome -->
+<div class="modal-ov" id="modalWelcome">
+  <div class="modal">
+    <h3>🐄 Bem-vindo ao BoviPeso</h3>
+    <p>
+      <b>Câmera/Vídeo:</b> aponte para o lote, toque em Analisar. A IA identifica cada animal, lê o número marcado na pele quando visível, estima o peso e salva no histórico.<br><br>
+      <b>✏️ Editar tag:</b> após a análise, toque diretamente sobre qualquer quadrado na tela para digitar ou corrigir a numeração do animal.<br><br>
+      <b>Histórico &amp; GMD:</b> veja o Ganho Médio Diário de cada animal comparando pesagens ao longo do tempo.<br><br>
+      <b>PDF:</b> exporte o relatório completo a qualquer momento.
+    </p>
+    <div class="modal-btns"><button class="btn btn-primary btn-sm" onclick="closeModal('modalWelcome')">Começar</button></div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════
+//  STATE & DB
+// ══════════════════════════════════════════════════
+const DB_KEY   = 'bovipeso_db_v2';
+let db         = loadDB();        // { records: [{id, tag, weight, date, breed, obs, confidence, source}] }
+let sessionAnimals = [];          // animals detected in current session
+let animalSeqId    = 0;
+let selectedBreed  = 'nelore';
+let autoRunning    = false;
+let autoInterval   = null;
+let palette        = ['#4A7C59','#C4955A','#6AAF7A','#E07B39','#7AACBF','#B07DBF','#BF7A7A','#BF9A4A'];
+
+function loadDB(){
+  try{ return JSON.parse(localStorage.getItem(DB_KEY)) || {records:[]}; }
+  catch{ return {records:[]}; }
+}
+function saveDB(){ localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+
+// ══════════════════════════════════════════════════
+//  TABS
+// ══════════════════════════════════════════════════
+function switchTab(t){
+  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active', ['camera','gmd'][i]===t));
+  document.querySelectorAll('.tab-panel').forEach(el=>el.classList.remove('active'));
+  document.getElementById('tab-'+t).classList.add('active');
+  if(t==='gmd') renderGMD();
+}
+
+// ══════════════════════════════════════════════════
+//  VIDEO
+// ══════════════════════════════════════════════════
+async function startCamera(){
+  try{
+    const s = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}},audio:false});
+    document.getElementById('videoElement').srcObject = s;
+    document.getElementById('videoElement').play();
+    showVideo();
+  } catch(e){ alert('Não foi possível acessar a câmera.\n'+e.message); }
+}
+function loadVideo(e){
+  const f = e.target.files[0]; if(!f) return;
+  // Safari/iPhone may report MOV as video/quicktime — that's fine
+  if(!f.type.startsWith('video/') && !f.name.match(/\.(mp4|mov|m4v|avi|webm|mkv)$/i)){
+    alert('Formato não suportado. Use um vídeo MP4 ou MOV gravado pelo celular.'); return;
+  }
+  const url = URL.createObjectURL(f);
+  const v = document.getElementById('videoElement');
+  v.src = url; v.play();
+  showVideo(); setStatus('active','Vídeo: '+f.name.slice(0,28));
+  // Reset input so the same file can be reloaded if needed
+  e.target.value = '';
+}
+function showVideo(){
+  document.getElementById('uploadPlaceholder').style.display='none';
+  document.getElementById('videoElement').style.display='block';
+  document.getElementById('ctrlBar').style.display='flex';
+  setStatus('active','Pronto — toque em Analisar');
+  resizeCanvas();
+  // Enable canvas interaction only after video is showing
+  document.getElementById('canvasOverlay').classList.add('interactive');
+  setupCanvasClick();
+}
+function resizeCanvas(){
+  setTimeout(()=>{
+    const z=document.getElementById('videoZone'), c=document.getElementById('canvasOverlay');
+    c.width=z.clientWidth; c.height=z.clientHeight;
+  },200);
+}
+window.addEventListener('resize', resizeCanvas);
+
+// ══════════════════════════════════════════════════
+//  STATUS
+// ══════════════════════════════════════════════════
+function setStatus(state, txt){
+  document.getElementById('statusDot').className='dot '+state;
+  document.getElementById('statusText').textContent=txt;
+}
+
+// ══════════════════════════════════════════════════
+//  ANALYZE
+// ══════════════════════════════════════════════════
+async function analyzeFrame(){
+  const v = document.getElementById('videoElement');
+
+  // Diagnóstico visível para o usuário
+  if(v.style.display === 'none'){
+    alert('Nenhum vídeo carregado. Toque em "📁 Vídeo" primeiro.'); return;
+  }
+
+  // Esperar o vídeo estar pronto (Safari às vezes fica em readyState 1)
+  if(v.readyState < 1){
+    setStatus('processing','Aguardando vídeo carregar...');
+    await new Promise((resolve, reject)=>{
+      const t = setTimeout(()=> reject(new Error('Vídeo demorou demais para carregar.')), 8000);
+      v.addEventListener('loadeddata', ()=>{ clearTimeout(t); resolve(); }, {once:true});
+    }).catch(e=>{ alert(e.message); return; });
+  }
+
+  // Checar chave antes de capturar
+  const apiKey = localStorage.getItem('bv_apikey') || '';
+  if(!apiKey){
+    openModal('modalApiKey');
+    alert('Configure sua chave de API primeiro (toque em ⚙️).'); return;
+  }
+
+  // Capturar frame
+  let b64;
+  try{
+    const tc = document.createElement('canvas');
+    tc.width  = v.videoWidth  || 640;
+    tc.height = v.videoHeight || 360;
+    tc.getContext('2d').drawImage(v, 0, 0);
+    b64 = tc.toDataURL('image/jpeg', 0.75).split(',')[1];
+    if(!b64 || b64.length < 100) throw new Error('Frame vazio — pause o vídeo num momento com os animais visíveis.');
+  } catch(e){ alert('Erro ao capturar imagem: ' + e.message); return; }
+
+  showThink('Identificando animais e lendo numerações...');
+  setStatus('processing','IA analisando frame...');
+
+  try{
+    const res = await callClaude(b64, apiKey);
+    processResult(res);
+  } catch(e){
+    hideThink();
+    setStatus('idle','Erro: ' + e.message);
+    alert('Erro na análise:\n\n' + e.message + '\n\nVerifique se a chave de API está correta (⚙️).');
+  }
+}
+
+async function callClaude(b64, apiKey){
+  const breeds={nelore:'Nelore',angus:'Angus',brahman:'Brahman',guzera:'Guzerá',simmental:'Simental',mixed:'Misto'};
+  const br=breeds[selectedBreed]||'bovino';
+  const sys=`Você é um sistema especializado em identificação visual de bovinos de corte.
+
+Ao analisar a imagem você DEVE:
+1. Identificar TODOS os bovinos visíveis, mesmo parcialmente.
+2. Tentar LER qualquer número ou código marcado na pele do animal (bastão, tinta, brinco auricular visível, marca a fogo). Se não conseguir ler com segurança, retorne null para tag_number.
+3. Estimar o peso vivo em kg baseado no porte, conformação corporal, raça e posição.
+4. Retornar bounding box normalizado (0–1) com origin no topo-esquerdo.
+
+REGRA CRÍTICA: retorne APENAS JSON válido, sem texto fora do JSON, sem markdown.
+
+Formato obrigatório:
+{
+  "animals": [
+    {
+      "seq": 1,
+      "tag_number": "142" | null,
+      "tag_confidence": 0.9,
+      "estimated_weight_kg": 430,
+      "weight_confidence": 0.80,
+      "sex": "macho" | "femea" | "indeterminado",
+      "age_category": "bezerro" | "garrote" | "adulto",
+      "body_condition": "magro" | "regular" | "bom" | "gordo",
+      "bbox": {"x":0.1,"y":0.2,"w":0.35,"h":0.45}
+    }
+  ],
+  "scene_notes": "breve descrição"
+}`;
+
+  const r=await fetch('https://api.anthropic.com/v1/messages',{
+    method:'POST',
+    headers:{
+      'Content-Type':'application/json',
+      'x-api-key':apiKey,
+      'anthropic-version':'2023-06-01',
+      'anthropic-dangerous-direct-browser-access':'true'
+    },
+    body:JSON.stringify({
+      model:'claude-sonnet-4-20250514',
+      max_tokens:1200,
+      system:sys,
+      messages:[{role:'user',content:[
+        {type:'image',source:{type:'base64',media_type:'image/jpeg',data:b64}},
+        {type:'text',text:`Analise os bovinos (raça ${br}). Retorne APENAS JSON.`}
+      ]}]
+    })
+  });
+  if(!r.ok){
+    let detail = '';
+    try{ const j=await r.json(); detail = j.error?.message || JSON.stringify(j); }catch{}
+    if(r.status===401) throw new Error('Chave de API inválida ou expirada. Verifique em ⚙️.');
+    if(r.status===429) throw new Error('Limite de uso atingido. Aguarde alguns minutos.');
+    if(r.status===0)   throw new Error('Bloqueio de rede (CORS). Abra o app via servidor — veja instruções.');
+    throw new Error(`Erro ${r.status}: ${detail}`);
+  }
+  let raw = '';
+  try{
+    const data = await r.json();
+    raw = data.content.map(c=>c.text||'').join('');
+  } catch(e){
+    throw new Error('Resposta inválida da API. Possível bloqueio CORS no Safari.\n\nSolução: abra o app pelo GitHub Pages (veja o guia ⚙️).');
+  }
+  // Extrair JSON da resposta (remover markdown se houver)
+  const jsonMatch = raw.match(/\{[\s\S]*\}/);
+  if(!jsonMatch) throw new Error('IA não retornou JSON válido. Resposta: ' + raw.slice(0,120));
+  try{
+    return JSON.parse(jsonMatch[0]);
+  } catch(e){
+    throw new Error('Erro ao interpretar resposta da IA: ' + raw.slice(0,120));
+  }
+}
+
+// ══════════════════════════════════════════════════
+//  PROCESS RESULT
+// ══════════════════════════════════════════════════
+function processResult(res){
+  hideThink();
+  if(!res.animals||res.animals.length===0){
+    setStatus('active',res.scene_notes||'Nenhum bovino encontrado');
+    return;
+  }
+  const zone=document.getElementById('videoZone');
+  const canvas=document.getElementById('canvasOverlay');
+  canvas.width=zone.clientWidth; canvas.height=zone.clientHeight;
+
+  const today=new Date().toISOString().split('T')[0];
+
+  res.animals.forEach((a,i)=>{
+    animalSeqId++;
+    const color=palette[i%palette.length];
+
+    const record={
+      id: 'r_'+Date.now()+'_'+i,
+      tag: a.tag_number||null,
+      weight: a.estimated_weight_kg,
+      date: today,
+      breed: selectedBreed,
+      obs: (a.age_category||'')+(a.body_condition?' / '+a.body_condition:''),
+      confidence: a.weight_confidence||0.75,
+      source:'video'
+    };
+
+    // Add to session — store normalized bbox so redraw & click-test can use it
+    sessionAnimals.unshift({
+      seqId: animalSeqId,
+      color,
+      bbox: a.bbox || null,   // normalized {x,y,w,h}
+      ...record
+    });
+
+    // Save to DB (avoid duplicating same tag same day)
+    const dupIdx=db.records.findIndex(r=>r.tag&&r.tag===record.tag&&r.date===today);
+    if(dupIdx>=0){ db.records[dupIdx]=record; } else { db.records.push(record); }
+    saveDB();
+  });
+
+  redrawAllBoxes();
+  renderSession();
+  updateHeader();
+  setStatus('active',`${res.animals.length} animal(is) detectado(s) — toque num quadrado para editar tag${res.scene_notes?' — '+res.scene_notes:''}`);
+}
+
+// ══════════════════════════════════════════════════
+//  SESSION RENDER
+// ══════════════════════════════════════════════════
+function renderSession(){
+  const list=document.getElementById('animalList');
+  const title=document.getElementById('listTitle');
+  const sumSec=document.getElementById('sumSection');
+  if(!sessionAnimals.length){
+    list.innerHTML='<div class="empty">Nenhum animal detectado ainda.<br>Carregue um vídeo ou ative a câmera.</div>';
+    title.style.display='none'; sumSec.style.display='none'; return;
+  }
+  title.style.display='block'; sumSec.style.display='block';
+  const total=sessionAnimals.reduce((s,a)=>s+a.weight,0);
+  const avg=Math.round(total/sessionAnimals.length);
+  document.getElementById('sCount').textContent=sessionAnimals.length;
+  document.getElementById('sTotal').textContent=total.toLocaleString('pt-BR');
+  document.getElementById('sAvg').textContent=avg;
+
+  const condMap={magro:'⚠️',regular:'📊',bom:'✅',gordo:'⭐'};
+  const ageMap={bezerro:'Bezerro',garrote:'Garrote',adulto:'Adulto'};
+
+  list.innerHTML=sessionAnimals.slice(0,20).map(a=>{
+    const cp=Math.round(a.confidence*100);
+    const tagHtml=a.tag?`<div class="ac-tag">🏷 Tag: ${a.tag}</div>`:'';
+    const obsParts=a.obs?a.obs.split(' / '):[];
+    const ageLabel=ageMap[obsParts[0]]||obsParts[0]||'Bovino';
+    const condLabel=obsParts[1]?condMap[obsParts[1]]||'':'';
+    return `<div class="ac">
+      <div class="ac-badge" style="background:${a.color}22;color:${a.color};border:1px solid ${a.color}44">${a.seqId}</div>
+      <div class="ac-info">
+        <div class="ac-id">${ageLabel} ${condLabel}</div>
+        ${tagHtml}
+        <div class="ac-meta">${a.date}</div>
+      </div>
+      <div class="ac-wt">
+        <div class="kg">${a.weight} kg</div>
+        <div class="conf">Conf. ${cp}%</div>
+        <div class="conf-bar"><div class="conf-fill" style="width:${cp}%;background:${a.color}"></div></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function updateHeader(){
+  const total=sessionAnimals.reduce((s,a)=>s+a.weight,0);
+  document.getElementById('hdrCount').textContent=sessionAnimals.length;
+  document.getElementById('hdrTotal').textContent=total.toLocaleString('pt-BR')+' kg';
+}
+
+// ══════════════════════════════════════════════════
+//  AUTO
+// ══════════════════════════════════════════════════
+function toggleAuto(){
+  const btn=document.getElementById('btnAuto');
+  autoRunning=!autoRunning;
+  if(autoRunning){
+    btn.textContent='⏹ Parar'; btn.className='btn btn-danger btn-sm';
+    autoInterval=setInterval(analyzeFrame,4500);
+  } else {
+    clearInterval(autoInterval);
+    btn.textContent='▶ Auto'; btn.className='btn btn-secondary btn-sm';
+    setStatus('active','Auto pausado');
+  }
+}
+
+function clearSession(){
+  sessionAnimals=[]; animalSeqId=0;
+  renderSession(); updateHeader();
+  const ctx=document.getElementById('canvasOverlay').getContext('2d');
+  ctx.clearRect(0,0,9999,9999);
+  closeTagPopup();
+  setStatus('active','Sessão limpa');
+}
+
+// ══════════════════════════════════════════════════
+//  CANVAS CLICK → TAG EDITOR
+// ══════════════════════════════════════════════════
+let clickListenerAttached = false;
+let tagPopupTarget = null; // { animalIdx, seqId }
+
+function setupCanvasClick(){
+  const canvas = document.getElementById('canvasOverlay');
+  if(clickListenerAttached) return;
+  clickListenerAttached = true;
+
+  function handleCanvasInteraction(e){
+    e.preventDefault();
+    if(!sessionAnimals.length) return;
+
+    // Get coordinates relative to canvas
+    const rect  = canvas.getBoundingClientRect();
+    const scaleX = canvas.width  / rect.width;
+    const scaleY = canvas.height / rect.height;
+    let clientX, clientY;
+    if(e.touches){ clientX=e.touches[0].clientX; clientY=e.touches[0].clientY; }
+    else          { clientX=e.clientX;            clientY=e.clientY; }
+    const cx = (clientX - rect.left)  * scaleX;
+    const cy = (clientY - rect.top)   * scaleY;
+
+    // Find which animal bbox was hit (iterate newest-first = drawn last = on top)
+    const hit = sessionAnimals.find(a => {
+      if(!a.bbox) return false;
+      const bx=a.bbox.x*canvas.width, by=a.bbox.y*canvas.height;
+      const bw=a.bbox.w*canvas.width,  bh=a.bbox.h*canvas.height;
+      return cx>=bx && cx<=bx+bw && cy>=by && cy<=by+bh;
+    });
+
+    if(!hit){ closeTagPopup(); return; }
+    openTagPopup(hit, clientX - rect.left, clientY - rect.top, rect);
+  }
+
+  canvas.addEventListener('click',     handleCanvasInteraction);
+  canvas.addEventListener('touchstart', handleCanvasInteraction, {passive:false});
+}
+
+function openTagPopup(animal, relX, relY, rect){
+  tagPopupTarget = animal;
+  const popup   = document.getElementById('tagPopup');
+  const input   = document.getElementById('tpInput');
+  const lbl     = document.getElementById('tpAnimalLabel');
+
+  lbl.textContent = `Animal #${animal.seqId}${animal.tag ? ' — Tag atual: '+animal.tag : ' — sem tag'}`;
+  input.value     = animal.tag || '';
+
+  // Position popup near the click, keeping inside the video zone
+  const zone    = document.getElementById('videoZone');
+  const zW      = zone.clientWidth;
+  const zH      = zone.clientHeight;
+  const popW    = 230;
+  let left = relX + 10;
+  let top  = relY + 10;
+  if(left + popW > zW - 8) left = relX - popW - 10;
+  if(top  + 130  > zH - 8) top  = relY - 130;
+  if(left < 8) left = 8;
+  if(top  < 8) top  = 8;
+
+  popup.style.left = left + 'px';
+  popup.style.top  = top  + 'px';
+  popup.classList.add('show');
+  setTimeout(()=>input.focus(), 60);
+}
+
+function closeTagPopup(){
+  document.getElementById('tagPopup').classList.remove('show');
+  tagPopupTarget = null;
+}
+
+function saveTagPopup(){
+  if(!tagPopupTarget) return;
+  const newTag = document.getElementById('tpInput').value.trim() || null;
+  const animal = tagPopupTarget;
+
+  // Update in sessionAnimals
+  const idx = sessionAnimals.findIndex(a => a.seqId === animal.seqId);
+  if(idx >= 0){
+    sessionAnimals[idx].tag = newTag;
+    // Update bbox reference too
+    if(sessionAnimals[idx].bbox === undefined && animal.bbox)
+      sessionAnimals[idx].bbox = animal.bbox;
+  }
+
+  // Update in DB record (match by id)
+  const dbIdx = db.records.findIndex(r => r.id === animal.id);
+  if(dbIdx >= 0){ db.records[dbIdx].tag = newTag; saveDB(); }
+
+  closeTagPopup();
+  redrawAllBoxes();
+  renderSession();
+  toast(newTag ? `Tag ${newTag} salva no animal #${animal.seqId} ✅` : `Tag removida do animal #${animal.seqId}`);
+}
+
+function redrawAllBoxes(){
+  const canvas = document.getElementById('canvasOverlay');
+  const ctx    = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Draw in reverse order so first-detected is on top
+  const toRedraw = [...sessionAnimals].reverse();
+  toRedraw.forEach((a, i) => {
+    if(!a.bbox) return;
+    const color = a.color;
+    const bx=a.bbox.x*canvas.width, by=a.bbox.y*canvas.height;
+    const bw=a.bbox.w*canvas.width,  bh=a.bbox.h*canvas.height;
+
+    // Box
+    ctx.strokeStyle=color; ctx.lineWidth=2.5;
+    ctx.strokeRect(bx,by,bw,bh);
+    ctx.fillStyle=color+'18'; ctx.fillRect(bx,by,bw,bh);
+
+    // Label bar
+    const tagPart = a.tag ? ` #${a.tag}` : '';
+    const lbl = `${a.seqId}${tagPart} — ${a.weight}kg`;
+    ctx.font='bold 12px Inter,sans-serif';
+    const tw = ctx.measureText(lbl).width + 14;
+    ctx.fillStyle=color; ctx.fillRect(bx, by-22, tw, 22);
+    ctx.fillStyle='#fff'; ctx.fillText(lbl, bx+7, by-7);
+
+    // Blue tag chip if tag set
+    if(a.tag){
+      ctx.fillStyle='rgba(41,128,185,0.85)';
+      ctx.fillRect(bx+bw-44, by+3, 41, 18);
+      ctx.fillStyle='#fff'; ctx.font='bold 10px Inter,sans-serif';
+      ctx.fillText('🏷 '+a.tag, bx+bw-41, by+15);
+    }
+
+    // Tap-hint icon in bottom-right of box when no tag yet
+    if(!a.tag){
+      ctx.fillStyle='rgba(255,255,255,0.18)';
+      ctx.fillRect(bx+bw-22, by+bh-20, 21, 18);
+      ctx.fillStyle='rgba(255,255,255,0.7)'; ctx.font='10px Inter,sans-serif';
+      ctx.fillText('✏️', bx+bw-19, by+bh-6);
+    }
+  });
+}
+
+// ══════════════════════════════════════════════════
+//  GMD RENDER
+// ══════════════════════════════════════════════════
+function renderGMD(){
+  const tbody=document.getElementById('gmdTableBody');
+  const recs=db.records;
+  if(!recs.length){
+    tbody.innerHTML='<tr><td colspan="6" style="text-align:center;color:rgba(232,213,163,.3);padding:24px;font-size:.8rem;">Nenhuma pesagem registrada.</td></tr>';
+    document.getElementById('gmdSumSection').style.display='none';
+    return;
+  }
+
+  // Group by tag to compute GMD
+  const byTag={};
+  recs.forEach(r=>{
+    const k=r.tag||('id_'+r.id);
+    if(!byTag[k]) byTag[k]=[];
+    byTag[k].push(r);
+  });
+
+  // Sort each group by date
+  Object.values(byTag).forEach(arr=>arr.sort((a,b)=>a.date.localeCompare(b.date)));
+
+  // Flatten sorted, compute GMD per record
+  const rows=[];
+  recs.slice().sort((a,b)=>b.date.localeCompare(a.date)).forEach(r=>{
+    const k=r.tag||('id_'+r.id);
+    const group=byTag[k];
+    const idx=group.indexOf(r);
+    let gmd=null;
+    if(idx>0){
+      const prev=group[idx-1];
+      const days=daysBetween(prev.date,r.date);
+      if(days>0) gmd=((r.weight-prev.weight)/days).toFixed(3);
+    }
+    rows.push({...r,gmd});
+  });
+
+  // GMD summary
+  const gmds=rows.filter(r=>r.gmd!==null).map(r=>parseFloat(r.gmd));
+  if(gmds.length){
+    document.getElementById('gmdSumSection').style.display='block';
+    document.getElementById('bestGmd').textContent=Math.max(...gmds).toFixed(3);
+    document.getElementById('avgGmd').textContent=(gmds.reduce((s,v)=>s+v,0)/gmds.length).toFixed(3);
+  } else {
+    document.getElementById('gmdSumSection').style.display='none';
+  }
+
+  const breeds={nelore:'Nelore',angus:'Angus',brahman:'Brahman',guzera:'Guzerá',simmental:'Simental',mixed:'Misto'};
+  tbody.innerHTML=rows.map(r=>{
+    const gmdBadge=r.gmd===null
+      ? '<span class="badge-gmd gmd-neu">—</span>'
+      : parseFloat(r.gmd)>=0
+        ? `<span class="badge-gmd gmd-pos">+${r.gmd} kg/d</span>`
+        : `<span class="badge-gmd gmd-neg">${r.gmd} kg/d</span>`;
+    const tagHtml=r.tag?`<span class="tag-chip">${r.tag}</span>`:`<span class="no-tag">sem tag</span>`;
+    const brLabel=breeds[r.breed]||r.breed||'—';
+    const dateLabel=r.date?r.date.split('-').reverse().join('/'):'—';
+    return `<tr>
+      <td>${tagHtml}</td>
+      <td style="font-size:.76rem">${brLabel}${r.obs?'<br><span style="color:rgba(232,213,163,.35);font-size:.68rem">'+r.obs+'</span>':''}</td>
+      <td style="font-size:.76rem">${dateLabel}</td>
+      <td style="font-weight:700;color:var(--hide)">${r.weight}</td>
+      <td>${gmdBadge}</td>
+      <td><button class="del-btn" onclick="deleteRecord('${r.id}')">✕</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function daysBetween(d1,d2){
+  return Math.round((new Date(d2)-new Date(d1))/(1000*60*60*24));
+}
+
+function deleteRecord(id){
+  db.records=db.records.filter(r=>r.id!==id);
+  saveDB(); renderGMD();
+}
+
+function clearDB(){
+  if(confirm('Apagar TODO o histórico? Esta ação não pode ser desfeita.')){
+    db={records:[]}; saveDB(); renderGMD();
+  }
+}
+
+// ══════════════════════════════════════════════════
+//  MANUAL ADD
+// ══════════════════════════════════════════════════
+function openAddManual(){
+  document.getElementById('manDate').value=new Date().toISOString().split('T')[0];
+  document.getElementById('manTag').value='';
+  document.getElementById('manWeight').value='';
+  document.getElementById('manObs').value='';
+  openModal('modalManual');
+}
+function saveManual(){
+  const w=parseFloat(document.getElementById('manWeight').value);
+  if(!w||w<1){ alert('Informe um peso válido.'); return; }
+  const rec={
+    id:'r_'+Date.now(),
+    tag:document.getElementById('manTag').value.trim()||null,
+    weight:w,
+    date:document.getElementById('manDate').value||new Date().toISOString().split('T')[0],
+    breed:document.getElementById('manBreed').value,
+    obs:document.getElementById('manObs').value.trim(),
+    confidence:1,
+    source:'manual'
+  };
+  db.records.push(rec); saveDB();
+  closeModal('modalManual'); renderGMD();
+  toast('Pesagem salva! ✅');
+}
+
+// ══════════════════════════════════════════════════
+//  PDF EXPORT (via server-side python script invocation)
+// ══════════════════════════════════════════════════
+async function exportPDF(){
+  // Build data package and send to Claude to generate a printable HTML then download
+  const today=new Date();
+  const todayStr=today.toLocaleDateString('pt-BR');
+
+  // Compute GMD table data
+  const byTag={};
+  db.records.forEach(r=>{
+    const k=r.tag||('id_'+r.id);
+    if(!byTag[k]) byTag[k]=[];
+    byTag[k].push(r);
+  });
+  Object.values(byTag).forEach(arr=>arr.sort((a,b)=>a.date.localeCompare(b.date)));
+
+  const recsSorted=db.records.slice().sort((a,b)=>b.date.localeCompare(a.date));
+  const tableRows=recsSorted.map(r=>{
+    const k=r.tag||('id_'+r.id);
+    const group=byTag[k];
+    const idx=group.indexOf(r);
+    let gmd='—';
+    if(idx>0){
+      const prev=group[idx-1];
+      const days=daysBetween(prev.date,r.date);
+      if(days>0) gmd=((r.weight-prev.weight)/days).toFixed(3)+' kg/d';
+    }
+    return {tag:r.tag||'sem tag', weight:r.weight, date:r.date, breed:r.breed, obs:r.obs||'', gmd, source:r.source};
+  });
+
+  const sessionTotal=sessionAnimals.reduce((s,a)=>s+a.weight,0);
+  const sessionAvg=sessionAnimals.length?Math.round(sessionTotal/sessionAnimals.length):0;
+  const gmds=tableRows.filter(r=>r.gmd!=='—').map(r=>parseFloat(r.gmd));
+  const bestGmd=gmds.length?Math.max(...gmds).toFixed(3):'—';
+  const avgGmd=gmds.length?(gmds.reduce((s,v)=>s+v,0)/gmds.length).toFixed(3):'—';
+
+  const breeds={nelore:'Nelore',angus:'Angus',brahman:'Brahman',guzera:'Guzerá',simmental:'Simental',mixed:'Misto'};
+
+  // Build print HTML
+  const html=`<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Inter',sans-serif;font-size:11pt;color:#1a1a1a;background:#fff;padding:30px 36px;}
+  h1{font-size:22pt;color:#2C1A0E;margin-bottom:3px;}
+  .sub{font-size:9pt;color:#888;margin-bottom:22px;}
+  .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:22px;}
+  .row2{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:22px;}
+  .kpi{border:1.5px solid #e0d0b0;border-radius:8px;padding:12px 16px;}
+  .kpi .lbl{font-size:7.5pt;color:#9a8a70;text-transform:uppercase;letter-spacing:.7px;font-weight:600;margin-bottom:3px;}
+  .kpi .val{font-size:18pt;font-weight:700;color:#2C1A0E;}
+  .kpi .val.grn{color:#4A7C59;}
+  .kpi .unit{font-size:7pt;color:#aaa;margin-top:1px;}
+  h2{font-size:12pt;font-weight:700;color:#5C3D1E;border-bottom:1.5px solid #e0d0b0;padding-bottom:5px;margin-bottom:12px;}
+  table{width:100%;border-collapse:collapse;margin-bottom:22px;font-size:9pt;}
+  th{background:#f5ede0;padding:7px 10px;text-align:left;font-size:7.5pt;text-transform:uppercase;letter-spacing:.6px;color:#5C3D1E;}
+  td{padding:6px 10px;border-bottom:1px solid #f0e8d8;vertical-align:middle;}
+  .badge{display:inline-block;padding:2px 7px;border-radius:4px;font-size:7.5pt;font-weight:700;}
+  .gpos{background:#d5edd8;color:#2d6e3a;}
+  .gneg{background:#fde8d8;color:#a0451a;}
+  .gneu{background:#f0e8d0;color:#7a6a50;}
+  .tag{background:#dceaf5;color:#1a5f8a;border-radius:4px;padding:1px 6px;font-weight:700;font-size:8pt;}
+  .notag{color:#bbb;font-style:italic;font-size:8pt;}
+  .src{font-size:7pt;color:#bbb;}
+  .footer{margin-top:30px;font-size:7.5pt;color:#bbb;text-align:center;border-top:1px solid #eee;padding-top:10px;}
+  @media print{body{padding:20px;} button{display:none;}}
+</style>
+</head>
+<body>
+
+<div style="display:flex;align-items:center;gap:14px;margin-bottom:6px;">
+  <div style="width:44px;height:44px;background:#C4955A;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:22px;">🐄</div>
+  <div>
+    <h1>BoviPeso</h1>
+    <div class="sub">Relatório gerado em ${todayStr} • Raça: ${breeds[selectedBreed]||selectedBreed}</div>
+  </div>
+  <div style="margin-left:auto;text-align:right">
+    <button onclick="window.print()" style="background:#4A7C59;color:#fff;border:none;border-radius:7px;padding:9px 18px;font-size:10pt;font-weight:600;cursor:pointer;">🖨 Imprimir / Salvar PDF</button>
+  </div>
+</div>
+
+<h2>Resumo da sessão atual</h2>
+<div class="row3">
+  <div class="kpi"><div class="lbl">Animais detectados</div><div class="val">${sessionAnimals.length}</div><div class="unit">na sessão</div></div>
+  <div class="kpi"><div class="lbl">Peso total</div><div class="val grn">${sessionTotal.toLocaleString('pt-BR')}</div><div class="unit">kg no lote</div></div>
+  <div class="kpi"><div class="lbl">Peso médio</div><div class="val">${sessionAvg}</div><div class="unit">kg por animal</div></div>
+</div>
+
+${sessionAnimals.length?`
+<table>
+  <thead><tr><th>#</th><th>Tag</th><th>Peso (kg)</th><th>Confiança</th><th>Observação</th></tr></thead>
+  <tbody>
+  ${sessionAnimals.map(a=>`
+    <tr>
+      <td>${a.seqId}</td>
+      <td>${a.tag?`<span class="tag">${a.tag}</span>`:`<span class="notag">sem tag</span>`}</td>
+      <td style="font-weight:700">${a.weight}</td>
+      <td>${Math.round(a.confidence*100)}%</td>
+      <td style="font-size:8.5pt;color:#666">${a.obs||'—'}</td>
+    </tr>`).join('')}
+  </tbody>
+</table>`:
+'<p style="color:#bbb;font-size:9pt;margin-bottom:22px;">Nenhum animal na sessão atual.</p>'}
+
+<h2>Histórico de pesagens &amp; GMD</h2>
+<div class="row2">
+  <div class="kpi"><div class="lbl">Melhor GMD</div><div class="val grn">${bestGmd}</div><div class="unit">kg/dia</div></div>
+  <div class="kpi"><div class="lbl">GMD médio do lote</div><div class="val">${avgGmd}</div><div class="unit">kg/dia</div></div>
+</div>
+
+${tableRows.length?`
+<table>
+  <thead><tr><th>Tag</th><th>Raça</th><th>Data</th><th>Peso (kg)</th><th>GMD</th><th>Fonte</th></tr></thead>
+  <tbody>
+  ${tableRows.map(r=>{
+    const gBadge=r.gmd==='—'
+      ?`<span class="badge gneu">—</span>`
+      :parseFloat(r.gmd)>=0
+        ?`<span class="badge gpos">+${r.gmd}</span>`
+        :`<span class="badge gneg">${r.gmd}</span>`;
+    return `<tr>
+      <td>${r.tag!=='sem tag'?`<span class="tag">${r.tag}</span>`:`<span class="notag">sem tag</span>`}</td>
+      <td>${breeds[r.breed]||r.breed}</td>
+      <td>${r.date?r.date.split('-').reverse().join('/'):'—'}</td>
+      <td style="font-weight:700">${r.weight}</td>
+      <td>${gBadge}</td>
+      <td class="src">${r.source==='manual'?'✍ Manual':'📷 Vídeo'}</td>
+    </tr>`;
+  }).join('')}
+  </tbody>
+</table>`:
+'<p style="color:#bbb;font-size:9pt;">Nenhuma pesagem registrada no histórico.</p>'}
+
+<div class="footer">
+  BoviPeso — Estimativas por visão computacional + IA Claude (Anthropic) • 
+  Resultados são estimativas com margem ±10% — para pesagens oficiais utilize balança veterinária certificada
+</div>
+</body>
+</html>`;
+
+  // Open in new window and trigger print
+  const win=window.open('','_blank');
+  win.document.write(html);
+  win.document.close();
+  toast('Relatório PDF pronto! Use Ctrl+P ou o botão para salvar. 📄');
+}
+
+// ══════════════════════════════════════════════════
+//  HELPERS
+// ══════════════════════════════════════════════════
+function saveApiKey(){
+  const k = document.getElementById('apiKeyInput').value.trim();
+  if(!k.startsWith('sk-')){ alert('Chave inválida. Deve começar com sk-ant-...'); return; }
+  localStorage.setItem('bv_apikey', k);
+  closeModal('modalApiKey');
+  toast('Chave salva! ✅ Agora carregue um vídeo e analise.');
+}
+function showThink(t){ document.getElementById('aiTxt').textContent=t; document.getElementById('aiThink').classList.add('v'); }
+function hideThink(){ document.getElementById('aiThink').classList.remove('v'); }
+function openModal(id){ document.getElementById(id).classList.add('open'); }
+function closeModal(id){ document.getElementById(id).classList.remove('open'); }
+function toast(msg){
+  const el=document.createElement('div'); el.className='toast'; el.textContent=msg;
+  document.body.appendChild(el); setTimeout(()=>el.remove(),3000);
+}
+
+// ══════════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════════
+window.addEventListener('load',()=>{
+  if(!localStorage.getItem('bv_apikey')){
+    openModal('modalApiKey');
+  } else if(!localStorage.getItem('bv_welcomed2')){
+    openModal('modalWelcome');
+  }
+  // Pre-fill API key input if already saved
+  const saved = localStorage.getItem('bv_apikey');
+  if(saved) document.getElementById('apiKeyInput').value = saved;
+  renderGMD();
+});
+document.querySelector('#modalWelcome .btn').addEventListener('click',()=>{
+  localStorage.setItem('bv_welcomed2','1'); closeModal('modalWelcome');
+});
+
+// Close tag popup on Escape
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeTagPopup(); });
+</script>
+</body>
+</html>
